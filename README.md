@@ -2,7 +2,7 @@
 
 Native Kotlin Android application integrating the **Google Maps Navigation SDK** and mirroring live turn-by-turn navigation to a secondary Android device or emulator, simulating a two-wheeler / vehicle **TFT instrument cluster**.
 
-> **Demo Video:** [`docs/demo.mp4`](docs/demo.mp4) *(13 MB H.264 MP4)*
+> **Demo Video:** [`docs/demo.mp4`](docs/demo.mp4) *(4.9 MB H.264 MP4)*
 >
 > **Demo Notes:**
 > - **Simulation Mode (`3.0x` speed):** This demo was recorded indoors using **Simulate Drive**, which drives along the route at `3.0x` speed for testing. Turning the toggle off uses real GPS.
