@@ -1,3 +1,7 @@
+
+
+https://github.com/user-attachments/assets/6c393695-63e2-425d-b6e6-01dec3b22ea7
+
 # NavMirror — Google Navigation SDK + Secondary Display Cluster Mirroring
 
 Native Kotlin Android application integrating the **Google Maps Navigation SDK** and mirroring live turn-by-turn navigation to a secondary Android device or emulator, simulating a two-wheeler / vehicle **TFT instrument cluster**.
