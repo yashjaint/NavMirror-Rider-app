@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NavMirror — Architecture, Code Design &amp; Mirroring Protocols</title>
+  <style>
+    :root {
+      --bg: #080d16;
+      --surface: #121b2b;
+      --surface-2: #19263c;
+      --border: #283a57;
+      --text: #f3f7fc;
+      --muted: #9eb0c8;
+      --blue: #3b82f6;
+      --cyan: #22d3ee;
+      --green: #1db954;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .deck {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      padding: 44px 64px 76px;
+      display: none;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 22px;
+      background: radial-gradient(circle at top right, rgba(59, 130, 246, 0.12), transparent 45%),
+                  radial-gradient(circle at bottom left, rgba(29, 185, 84, 0.08), transparent 40%),
+                  var(--bg);
+      overflow-y: auto;
+    }
+
+    .slide.active { display: flex; }
+
+    .tag {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--cyan);
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.3);
+      padding: 5px 12px;
+      border-radius: 999px;
+      width: fit-content;
+    }
+
+    h1 { font-size: 46px; line-height: 1.12; font-weight: 800; letter-spacing: -0.02em; }
+    h2 { font-size: 32px; line-height: 1.2; font-weight: 750; letter-spacing: -0.015em; }
+    h3 { font-size: 18px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+    p, li { font-size: 16px; line-height: 1.55; color: var(--muted); }
+    strong { color: var(--text); }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: rgba(59, 130, 246, 0.14);
+      color: #93c5fd;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.9em;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px 22px;
+    }
+
+    .card.highlight-blue { border-color: rgba(59, 130, 246, 0.55); }
+    .card.highlight-green { border-color: rgba(29, 185, 84, 0.55); }
+    .card.highlight-amber { border-color: rgba(245, 158, 11, 0.55); }
+
+    ul { padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+
+    pre {
+      background: #060a12;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.48;
+      color: #cbd5e1;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--surface);
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      font-size: 14px;
+    }
+    th, td {
+      padding: 10px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      background: var(--surface-2);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    td { color: var(--muted); }
+
+    .pill {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .pill-green { background: rgba(29, 185, 84, 0.16); color: #4ade80; }
+    .pill-blue { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
+    .pill-amber { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+
+    .diagram-box {
+      background: #0a101b;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .footer {
+      height: 54px;
+      background: #0b121e;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 28px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .controls { display: flex; align-items: center; gap: 10px; }
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--blue); }
+    button:disabled { opacity: 0.4; cursor: default; }
+
+    .center-hero {
+      justify-content: center;
+      gap: 24px;
+    }
+    .subtitle { font-size: 20px; max-width: 820px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="deck">
+
+    <!-- SLIDE 1: TITLE -->
+    <section class="slide active center-hero">
+      <span class="tag">Technical Presentation • Native Android</span>
+      <h1>NavMirror: Google Navigation SDK &amp;<br/>Secondary Cluster Display Mirroring</h1>
+      <p class="subtitle">
+        System architecture, clean code design, and real-time WebSocket/mDNS mirroring protocol
+        simulating a vehicle instrument cluster / infotainment screen.
+      </p>
+      <div class="grid-3" style="margin-top: 12px;">
+        <div class="card highlight-blue">
+          <h3>Architecture</h3>
+          <p>2-Module Clean Architecture (<code>:domain</code> + <code>:app</code>), MVVM with <code>StateFlow</code>, and Hilt DI.</p>
+        </div>
+        <div class="card highlight-green">
+          <h3>Google Navigation SDK</h3>
+          <p><code>NavigationView</code>, <code>Navigator</code>, Places (New), <code>RoadSnappedLocationProvider</code>, and <code>TurnByTurnManager</code>.</p>
+        </div>
+        <div class="card highlight-amber">
+          <h3>Mirroring Protocol</h3>
+          <p>NSD/mDNS discovery + WebSocket stream with Encoded Polyline compression &amp; heartbeat watchdog.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2: REQUIREMENTS COMPLIANCE -->
+    <section class="slide">
+      <span class="tag">01 • Requirements Alignment</span>
+      <h2>1-to-1 Functional &amp; Flow Compliance</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>A. Google Maps Navigation (Driver Phone)</h3>
+          <ul>
+            <li>Google Navigation SDK integrated (<code>navigation:6.3.3</code>) + Places SDK (<code>4.3.1</code>).</li>
+            <li>Live map centered on user's current GPS position.</li>
+            <li>Destination search via Places Autocomplete + map long-press pin fallback.</li>
+            <li>Route overview polyline + formatted distance &amp; arrival <strong>ETA</strong>.</li>
+            <li><strong>Start Navigation</strong> triggers live turn-by-turn guidance with road-snapped GPS + optional indoor demo simulator.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>B. Screen Mirroring (Secondary Display)</h3>
+          <ul>
+            <li><strong>Connect Display</strong> discovers &amp; connects to a second Android device or emulator.</li>
+            <li>Automatically enters cluster mirroring once guidance starts.</li>
+            <li>Continuously renders: <strong>Navigation map</strong>, <strong>current vehicle position</strong>, <strong>route guidance</strong>, <strong>upcoming turns</strong>, and <strong>distance to next turn</strong>.</li>
+            <li>Stops mirroring immediately when navigation stops, arrives, or connection terminates.</li>
+          </ul>
+        </div>
+      </div>
+      <div class="card">
+        <h3>10-Step Application Flow Verification</h3>
+        <p style="font-size: 14px;">
+          <strong>1.</strong> Launch APK (Dual-Mode) →
+          <strong>2.</strong> Display Map →
+          <strong>3.</strong> Search/Select Destination →
+          <strong>4.</strong> Calculate Route &amp; ETA →
+          <strong>5.</strong> Connect Display (NSD / IP) →
+          <strong>6.</strong> Click Start Navigation →
+          <strong>7.</strong> Live Guidance on Phone →
+          <strong>8.</strong> Auto-Mirror to Cluster →
+          <strong>9.</strong> Continuous Sync as Vehicle Moves →
+          <strong>10.</strong> Stop Nav / Disconnect Terminates Mirroring.
+        </p>
+      </div>
+    </section>
+
+    <!-- SLIDE 3: SYSTEM ARCHITECTURE -->
+    <section class="slide">
+      <span class="tag">02 • System Architecture</span>
+      <h2>Single-APK Dual-Mode + 2-Module Clean Architecture</h2>
+      <div class="diagram-box">
+        <svg width="920" height="270" viewBox="0 0 920 270" xmlns="http://www.w3.org/2000/svg">
+          <rect x="10" y="15" width="380" height="240" rx="14" fill="#121b2b" stroke="#3b82f6" stroke-width="2"/>
+          <text x="30" y="42" fill="#60a5fa" font-size="14" font-weight="bold">PRIMARY DEVICE (Driver Phone)</text>
+          <rect x="30" y="58" width="160" height="46" rx="8" fill="#19263c" stroke="#283a57"/>
+          <text x="44" y="85" fill="#f3f7fc" font-size="12">PrimaryScreen + NavView</text>
+          <rect x="210" y="58" width="160" height="46" rx="8" fill="#19263c" stroke="#283a57"/>
+          <text x="228" y="85" fill="#f3f7fc" font-size="12">Places Search &amp; Route</text>
+          <rect x="30" y="122" width="340" height="52" rx="8" fill="#0f233b" stroke="#3b82f6"/>
+          <text x="45" y="145" fill="#93c5fd" font-size="12" font-weight="bold">GoogleNavigationRepository + NavInfoReceivingService</text>
+          <text x="45" y="162" fill="#9eb0c8" font-size="11">RoadSnappedLocationProvider + TurnByTurnManager + Simulator</text>
+          <rect x="30" y="192" width="340" height="46" rx="8" fill="#19263c" stroke="#22d3ee"/>
+          <text x="68" y="219" fill="#22d3ee" font-size="12" font-weight="bold">MirrorSessionCoordinator → OkHttp WebSocket</text>
+
+          <line x1="395" y1="215" x2="525" y2="215" stroke="#22d3ee" stroke-width="3" stroke-dasharray="6 4"/>
+          <text x="404" y="198" fill="#22d3ee" font-size="11" font-weight="bold">JSON / WebSocket</text>
+          <text x="408" y="236" fill="#9eb0c8" font-size="11">NSD (_navmirror._tcp)</text>
+
+          <rect x="530" y="15" width="380" height="240" rx="14" fill="#121b2b" stroke="#1db954" stroke-width="2"/>
+          <text x="550" y="42" fill="#4ade80" font-size="14" font-weight="bold">SECONDARY DEVICE (Vehicle Cluster)</text>
+          <rect x="550" y="192" width="340" height="46" rx="8" fill="#19263c" stroke="#22d3ee"/>
+          <text x="595" y="219" fill="#22d3ee" font-size="12" font-weight="bold">Embedded Java-WebSocket Server + NSD Broadcast</text>
+          <rect x="550" y="122" width="340" height="52" rx="8" fill="#10291e" stroke="#1db954"/>
+          <text x="572" y="145" fill="#4ade80" font-size="12" font-weight="bold">ClusterStateReducer → SecondaryViewModel</text>
+          <text x="572" y="162" fill="#9eb0c8" font-size="11">Decodes polyline, manages mirroring &amp; disconnect state</text>
+          <rect x="550" y="58" width="160" height="46" rx="8" fill="#19263c" stroke="#283a57"/>
+          <text x="564" y="85" fill="#f3f7fc" font-size="12">Dark MapView + Puck</text>
+          <rect x="730" y="58" width="160" height="46" rx="8" fill="#19263c" stroke="#283a57"/>
+          <text x="742" y="85" fill="#f3f7fc" font-size="12">Turn HUD + Distance</text>
+        </svg>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Why <code>:domain</code> is a Pure JVM Module</h3>
+          <p>Enforces Clean Architecture at compile time: zero <code>android.*</code> or <code>com.google.*</code> imports. All protocol models, polyline encoding, state reducers, and coordinator logic run as fast JVM unit tests.</p>
+        </div>
+        <div class="card">
+          <h3>Why Single-APK Dual-Mode</h3>
+          <p>Both devices install the same build and pick <strong>Driver Phone</strong> or <strong>Vehicle Display</strong> on launch—sharing domain models, formatters, and protocol codecs without duplicate code.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4: CODE DESIGN & HILT DI -->
+    <section class="slide">
+      <span class="tag">03 • Code Design &amp; Dependency Injection</span>
+      <h2>Dependency Inversion, Hilt Wiring &amp; Unidirectional Data Flow</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Package &amp; Interface Boundaries</h3>
+          <table>
+            <thead>
+              <tr><th>Layer</th><th>Key Components</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>:domain/model</code></td><td><code>NavTelemetry</code>, <code>RouteOverview</code>, <code>MirrorEnvelope</code>, <code>ClusterDisplayState</code></td></tr>
+              <tr><td><code>:domain/repository</code></td><td><code>NavigationRepository</code>, <code>PlaceSearchRepository</code>, <code>MirrorTransport</code></td></tr>
+              <tr><td><code>:domain/usecase</code></td><td><code>MirrorSessionCoordinator</code>, <code>ClusterStateReducer</code>, UseCases</td></tr>
+              <tr><td><code>:app/data</code></td><td><code>GoogleNavigationRepository</code>, <code>GooglePlacesRepository</code>, <code>WebSocketMirrorTransport</code></td></tr>
+              <tr><td><code>:app/di</code></td><td><code>AppModule</code>, <code>NavigationModule</code>, <code>MirrorModule</code> (Hilt <code>@Binds</code>)</td></tr>
+              <tr><td><code>:app/ui</code></td><td><code>PrimaryViewModel</code>, <code>SecondaryViewModel</code>, Compose Screens</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3>Why Hilt Solves a Real Nav SDK Challenge</h3>
+          <ul>
+            <li>Google Navigation SDK delivers turn-by-turn <code>NavInfo</code> packets into an Android <code>Service</code> (<code>NavInfoReceivingService</code>) bound by the SDK.</li>
+            <li>Annotating it with <code>@AndroidEntryPoint</code> lets Hilt inject <code>NavigationTelemetrySink</code> directly—avoiding static singletons or service-locator hacks.</li>
+            <li><code>MirrorTransport</code> &amp; <code>NavigationRepository</code> are bound via <code>@Binds @Singleton</code>, so swapping WebSocket for Bluetooth/Nearby requires changing only one binding.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5: GOOGLE NAVIGATION SDK WIRING -->
+    <section class="slide">
+      <span class="tag">04 • Google Navigation SDK Integration</span>
+      <h2>Dual-Stream Telemetry Pipeline</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>How Telemetry is Extracted on Primary Phone</h3>
+          <ul>
+            <li><strong>UI Surface:</strong> <code>NavigationView</code> wrapped in Jetpack Compose <code>AndroidView</code> with deterministic <code>LifecycleEventObserver</code> forwarding.</li>
+            <li><strong>Position &amp; Heading:</strong> <code>RoadSnappedLocationProvider</code> emits road-snapped <code>lat</code>, <code>lng</code>, <code>bearing</code>, and <code>speedMps</code>.</li>
+            <li><strong>Turn-by-Turn Feed:</strong> <code>Navigator.registerServiceForNavUpdates</code> streams <code>NavInfo</code> unpacked via <code>TurnByTurnManager.createInstance().readNavInfoFromBundle</code>.</li>
+            <li><strong>Route Geometry:</strong> <code>Navigator.currentRouteSegment.latLngs</code> compressed with <code>PolylineCodec</code> + re-emitted on <code>RouteChangedListener</code>.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Gradle &amp; SDK Engineering Notes</h3>
+          <ul>
+            <li><strong>Conflict Prevention:</strong> Navigation SDK bundles Maps internally; Gradle excludes <code>com.google.android.gms:play-services-maps</code> to avoid duplicate classes.</li>
+            <li><strong>Desugaring:</strong> Core library desugaring enabled (<code>desugar_jdk_libs_nio:2.0.4</code>) as required by Navigation SDK 6.x+.</li>
+            <li><strong>Throttling:</strong> Telemetry stream throttles regular GPS updates to ~750ms intervals, while forcing immediate emit whenever the maneuver changes.</li>
+            <li><strong>Demo Mode:</strong> Built-in <code>Navigator.simulator</code> toggle enables live indoor presentation along the route.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6: MIRRORING PROTOCOLS -->
+    <section class="slide">
+      <span class="tag">05 • Mirroring Protocols</span>
+      <h2>Discovery, Transport, Wire Format &amp; Heartbeat Watchdog</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>1. Discovery &amp; Transport Stack</h3>
+          <ul>
+            <li><strong>mDNS / Android NSD:</strong> Secondary registers <code>_navmirror._tcp.</code> with TXT attributes (<code>deviceName</code>, <code>protocolVersion=1</code>, <code>widthPx</code>, <code>heightPx</code>) and holds a <code>WifiManager.MulticastLock</code>.</li>
+            <li><strong>Serialized Resolution:</strong> Queued <code>ResolveListener</code> avoids NSD concurrency failures on Android; manual <code>IP:Port</code> fallback supports Hotspot &amp; ADB testing.</li>
+            <li><strong>Transport:</strong> Embedded <code>Java-WebSocket</code> server (port <code>8765</code> w/ ephemeral fallback) ↔ <code>OkHttp</code> WebSocket client.</li>
+            <li><strong>Watchdog:</strong> <code>PING</code>/<code>PONG</code> every <strong>2s</strong> + <strong>6.5s</strong> timeout watchdog clears mirroring automatically if Wi-Fi drops.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>2. Versioned JSON Wire Envelope</h3>
+          <pre>{
+  "protocolVersion": 1,
+  "seq": 42,
+  "timestampMs": 1765381020112,
+  "payload": {
+    "type": "NAV_UPDATE",
+    "telemetry": {
+      "lat": 28.6221, "lng": 77.2134,
+      "bearing": 35.0, "speedMps": 13.0,
+      "maneuver": "TURN_LEFT",
+      "instruction": "Turn left onto Janpath",
+      "distanceToNextTurnMeters": 140,
+      "remainingTimeSeconds": 180
+    }
+  }
+}</pre>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Message Type</th><th>Direction</th><th>Purpose &amp; Bandwidth Optimization</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>HELLO</code> / <code>WELCOME</code></td><td>Primary ↔ Secondary</td><td>Protocol handshake &amp; display resolution exchange</td></tr>
+          <tr><td><code>NAV_STARTED</code> / <code>ROUTE_UPDATED</code></td><td>Primary → Secondary</td><td>Sends route once (or on reroute) using <strong>Encoded Polyline</strong> (~85% smaller)</td></tr>
+          <tr><td><code>NAV_UPDATE</code></td><td>Primary → Secondary</td><td>Compact ~1 Hz delta frame (position, bearing, speed, maneuver, distance, ETA)</td></tr>
+          <tr><td><code>NAV_STOPPED</code> / <code>DISCONNECT</code></td><td>Bidirectional</td><td>Immediately stops mirroring &amp; resets Secondary cluster to standby</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SLIDE 7: SECONDARY CLUSTER RENDERING -->
+    <section class="slide">
+      <span class="tag">06 • Secondary Cluster Rendering</span>
+      <h2>Vehicle Cockpit UI &amp; Smooth Motion Interpolation</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Cockpit Design &amp; Map Styling</h3>
+          <ul>
+            <li><strong>Dark Cluster Theme:</strong> Custom <code>cluster_map_style.json</code> suppresses clutter (POIs/transit) and highlights roads &amp; dual-layer glowing blue route polyline.</li>
+            <li><strong>Cluster Turn Banner:</strong> Maps SDK <code>Maneuver</code> integers into <code>ManeuverType</code> vector arrows + live distance countdown + optional <em>"THEN"</em> preview step.</li>
+            <li><strong>Telemetry Footer:</strong> Live speed (<code>km/h</code>), remaining time &amp; distance, arrival clock ETA, and live mirroring indicator.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Eliminating 1 Hz Marker Stutter</h3>
+          <ul>
+            <li>Telemetry arrives roughly once per second over Wi-Fi—naive updates would cause the car icon to jump awkwardly.</li>
+            <li><strong>Solution:</strong> <code>ValueAnimator</code> (<code>680ms</code> linear interpolation) smoothly blends both <code>(lat, lng)</code> and shortest-angle heading delta between consecutive frames.</li>
+            <li>3D camera tracks smoothly at <code>tilt = 52°</code>, <code>zoom = 17.2</code>, aligned to interpolated bearing.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8: EDGE CASES, TESTS & DEMO -->
+    <section class="slide">
+      <span class="tag">07 • Verification &amp; Live Demo Plan</span>
+      <h2>Edge-Case Hardening, Automated Tests &amp; Demo Walkthrough</h2>
+      <div class="grid-2">
+        <div class="card highlight-green">
+          <h3>Automated Test Coverage (17 Passing Tests)</h3>
+          <ul>
+            <li><code>PolylineCodecTest</code> (3): Google reference vector &amp; round-trip precision.</li>
+            <li><code>MirrorProtocolCodecTest</code> (1): All 9 message types &amp; sequence numbers.</li>
+            <li><code>MirrorSessionCoordinatorTest</code> (3): Auto-mirror, mid-trip connect, reroutes.</li>
+            <li><code>ClusterStateReducerTest</code> (3) &amp; <code>NavigationFormattersTest</code> (4).</li>
+            <li><code>ManeuverMapperTest</code> (2) &amp; <code>WebSocketMirrorTransportIntegrationTest</code> (1): <strong>Real loopback WebSocket 10-step flow</strong>.</li>
+          </ul>
+        </div>
+        <div class="card highlight-blue">
+          <h3>Edge Cases &amp; Live Demo Script</h3>
+          <ul>
+            <li><strong>Mid-trip Disconnect:</strong> Secondary stops mirroring immediately; Primary guidance stays uninterrupted.</li>
+            <li><strong>Role-Switch Cleanup:</strong> <code>DisposableEffect</code> stops WebSocket server when leaving Secondary mode.</li>
+            <li><strong>Demo Flow:</strong> Open Secondary on Device 2 → Open Primary on Phone → Search place → Review Route/ETA → Tap <strong>Connect Display</strong> → Toggle <em>Simulate Drive</em> → <strong>Start Navigation</strong> → Watch live cluster updates → Tap <strong>Stop</strong>.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <footer class="footer">
+    <div><strong>NavMirror</strong> — Architecture, Code Design &amp; Mirroring Protocols</div>
+    <div class="controls">
+      <span id="slideCounter">Slide 1 / 8</span>
+      <button id="prevBtn" onclick="changeSlide(-1)">← Prev</button>
+      <button id="nextBtn" onclick="changeSlide(1)">Next →</button>
+    </div>
+  </footer>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll('.slide'));
+    let currentIndex = 0;
+
+    function renderSlide() {
+      slides.forEach((slide, idx) => {
+        slide.classList.toggle('active', idx === currentIndex);
+      });
+      document.getElementById('slideCounter').textContent = `Slide ${currentIndex + 1} / ${slides.length}`;
+      document.getElementById('prevBtn').disabled = currentIndex === 0;
+      document.getElementById('nextBtn').disabled = currentIndex === slides.length - 1;
+    }
+
+    function changeSlide(delta) {
+      const next = currentIndex + delta;
+      if (next >= 0 && next < slides.length) {
+        currentIndex = next;
+        renderSlide();
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
+        e.preventDefault();
+        changeSlide(1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+        e.preventDefault();
+        changeSlide(-1);
+      }
+    });
+
+    renderSlide();
+  </script>
+</body>
+</html>
